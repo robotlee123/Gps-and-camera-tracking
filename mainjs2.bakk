@@ -1,0 +1,224 @@
+import {Feature, Map, View} from 'ol/index.js';
+import {OSM, Vector as VectorSource} from 'ol/source.js';
+import {Point, LineString} from 'ol/geom.js';
+import {Tile as TileLayer, Vector as VectorLayer} from 'ol/layer.js';
+import {useGeographic} from 'ol/proj.js';
+import {Style, Circle as CircleStyle, Fill, Text, Stroke} from 'ol/style.js';
+import {initializeApp} from 'firebase/app';
+import { getDatabase, ref, get, set, onValue } from 'firebase/database';
+import { isEmpty } from 'ol/extent';
+import Icon from 'ol/style/Icon';
+useGeographic();
+
+// Your web app's Firebase configuration
+const firebaseConfig = {
+  apiKey: "AIzaSyAj22defjThJV17nK0QhnQBgzWBvhHhpCU",
+  authDomain: "face-gps-track.firebaseapp.com",
+  databaseURL: "https://face-gps-track-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "face-gps-track",
+  storageBucket: "face-gps-track.firebasestorage.app",
+  messagingSenderId: "100023331890",
+  appId: "1:100023331890:web:7370aeee903da9d746e02b"
+};
+
+// Define multiple places with labels
+var places = [];
+
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
+const database = getDatabase(app);
+
+// Function to generate a color based on the label
+const labelColors = {};
+const getColorForLabel = (label) => {
+  let hash = 0;
+  for (let i = 0; i < label.length; i++) {
+      hash = label.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  const color = `hsl(${hash % 360}, 70%, 50%)`;  // Generate stable color
+  return color;
+};
+
+
+// Function to create styled features with labels
+const createFeature = (place) => {
+  const feature = new Feature({
+    geometry: new Point(place.coords),
+  });
+
+  feature.setStyle(
+    new Style({
+      image: new CircleStyle({
+        radius: 9,
+        fill: new Fill({color: getColorForLabel(place.label)}),
+      }),
+      text: new Text({
+        text: place.label,
+        font: 'bold 14px Arial',
+        fill: new Fill({color: 'black'}),
+        offsetY: -15, // Move text above the point
+      }),
+    }),
+  );
+  return feature;
+};
+
+// Function to create arrow lines between points
+const createArrowLine = (start, end) => {
+  const line = new LineString([start, end]);
+  const lineFeature = new Feature({ geometry: line });
+
+  lineFeature.setStyle(
+    new Style({
+      stroke: new Stroke({
+        color: 'black',
+        width: 3,
+      }),
+    })
+  );
+
+  // 🔹 Calculate midpoint
+  const midX = (start[0] + end[0]) / 2;
+  const midY = (start[1] + end[1]) / 2;
+  const midPoint = [midX, midY];
+
+  // 🔹 Calculate correct rotation
+  const dx = end[1] - start[1];
+  const dy = end[0] - start[0];
+  let rotation = Math.atan2(dy, dx);  // Angle in radians
+  rotation -= Math.PI / 2;
+  // 🔹 Create arrow feature
+  const arrowFeature = new Feature({
+    geometry: new Point(midPoint),
+  });
+
+  arrowFeature.setStyle(
+    new Style({
+      image: new Icon({
+        src: '/arrow_big.png', // Replace with your arrow image URL
+        scale:  0.03, // Adjust size as needed
+        rotation: rotation, // Ensure correct direction
+        rotateWithView: true, // Keep the arrow aligned with the map
+      }),
+      
+    })
+  );
+
+  return [lineFeature, arrowFeature];
+};
+
+// Create features for all points and lines
+let features = places.map(createFeature);
+let arrowLines = [];
+for (let i = 0; i < places.length - 1; i++) {
+  arrowLines.push(createArrowLine(places[i].coords, places[i + 1].coords));
+}
+
+const map = new Map({
+  layers: [
+    new TileLayer({
+      source: new OSM(),
+    }),
+    new VectorLayer({
+      source: new VectorSource({
+        features: [...features, ...arrowLines], // Add multiple features and arrow lines here
+      }),
+    }),
+  ],
+  target: 'map',
+  view: new View({
+    center: places.length > 0 ? places[0].coords : [106.664, -6.247], // Center on the first point or default coordinates
+    zoom: 15,
+  }),
+});
+
+const updateMapFeatures = () => {
+  const vectorLayer = map.getLayers().getArray().find(layer => layer instanceof VectorLayer);
+  const source = vectorLayer.getSource();
+
+  if (!places || places.length === 0) {
+      map.getView().setCenter([106.664, -6.247]);
+      map.getView().setZoom(15);
+      source.clear();
+      return;
+  }
+
+  // Clear existing features
+  source.clear();
+
+  // Add new features
+  const newFeatures = places.map(createFeature);
+  source.addFeatures(newFeatures);
+
+  // Add arrow lines
+  const groupedPlaces = {};
+  places.forEach(place => {
+      if (!groupedPlaces[place.label]) {
+          groupedPlaces[place.label] = [];
+      }
+      groupedPlaces[place.label].push(place);
+  });
+
+  for (const label in groupedPlaces) {
+      const group = groupedPlaces[label].sort((a, b) => a.time - b.time);
+      for (let i = 0; i < group.length - 1; i++) {
+          const [lineFeature, arrowFeature] = createArrowLine(group[i].coords, group[i + 1].coords);
+          source.addFeatures([lineFeature, arrowFeature]);
+      }
+  }
+
+  // Adjust map view
+  const average_x = places.reduce((sum, p) => sum + p.coords[0], 0) / places.length;
+  const average_y = places.reduce((sum, p) => sum + p.coords[1], 0) / places.length;
+  map.getView().setCenter([average_x, average_y]);
+  map.getView().setZoom(15);
+};
+
+
+const updateButtons = () => {
+  const container = document.getElementById('buttons-container');
+  container.innerHTML = ''; // Clear existing buttons
+
+  const uniqueLabels = new Set(places.map(place => place.label)); // Get unique labels
+
+  uniqueLabels.forEach(label => {
+    const button = document.createElement('button');
+    button.innerText = label;
+    button.className = 'btn btn-success';
+    button.addEventListener('click', () => {
+      console.log(`Button for ${label} clicked`);
+    });
+    container.appendChild(button);
+  });
+};
+
+const detectionRef = ref(database);
+onValue(detectionRef, (snapshot) => {
+    if (snapshot.exists()) {
+        const detections = snapshot.val();
+        const temp_places =[];
+        for (const id in detections) {
+          const name = id
+            if (detections.hasOwnProperty(id)) {
+                const detection = detections[id];
+                for (const key in detection) {
+                    if (detection.hasOwnProperty(key)) {
+                        const element = detection[key]; 
+                        const p_ = {coords: element['Location'], label: name, time: element['time']};
+                        temp_places.push(p_);
+                    }
+                }
+                
+            }
+        }
+        places = temp_places;
+        console.log(places);
+        updateMapFeatures(); // Update the map's features when places change
+        updateButtons(); // Update the buttons when places change
+    } else {
+        console.log("detections not found");
+        places = [];
+        updateMapFeatures(); // Update the map's features when places change
+        updateButtons(); // Update the buttons when places change
+    }
+});
