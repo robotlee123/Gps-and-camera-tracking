@@ -145,6 +145,11 @@ const updateMapFeatures = () => {
 const updateButtons = () => {
   const container = document.getElementById('buttons-container');
   container.innerHTML = '';
+
+  const guideText = document.createElement('p');
+  guideText.innerText = 'Press to filter';
+  container.appendChild(guideText);
+
   const uniqueLabels = [...new Set(places.map(p => p.label))];
   uniqueLabels.forEach(label => {
     const button = document.createElement('button');
@@ -172,7 +177,6 @@ const filterByLabel = (label) => {
         feature.setStyle(new Style({ visibility: 'hidden' })); // Hide feature
       }
     }
-      
   });
 };
 
