@@ -6,7 +6,7 @@ import {useGeographic} from 'ol/proj.js';
 import {Style, Circle as CircleStyle, Fill, Text, Stroke} from 'ol/style.js';
 import {initializeApp} from 'firebase/app';
 import { getDatabase, ref, onValue } from 'firebase/database';
-
+import {extend as olExtend, boundingExtent} from 'ol/extent';
 import Icon from 'ol/style/Icon';
 useGeographic();
 
@@ -122,7 +122,6 @@ const updateMapFeatures = () => {
 
   const features = places.map(createFeature);
 
-
   const groupedPlaces = {};
   places.forEach(place => {
     if (!groupedPlaces[place.label]) groupedPlaces[place.label] = [];
@@ -136,10 +135,19 @@ const updateMapFeatures = () => {
   }
   vectorSource.addFeatures(features);
   // Adjust map view
-  const average_x = places.reduce((sum, p) => sum + p.coords[0], 0) / places.length;
-  const average_y = places.reduce((sum, p) => sum + p.coords[1], 0) / places.length;
-  map.getView().setCenter([average_x, average_y]);
-  map.getView().setZoom(15);
+  const extent = boundingExtent(places.map(p => p.coords));
+  map.getView().fit(extent, { padding: [50, 50, 50, 50] });
+};
+
+const recenterMap = () => {
+  if (!places || places.length === 0) {
+    map.getView().setCenter([106.664, -6.247]);
+    map.getView().setZoom(15);
+    return;
+  }
+
+  const extent = boundingExtent(places.map(p => p.coords));
+  map.getView().fit(extent, { padding: [50, 50, 50, 50] });
 };
 
 const updateButtons = () => {
@@ -158,11 +166,11 @@ const updateButtons = () => {
     button.addEventListener('click', () => filterByLabel(label));
     container.appendChild(button);
   });
-  // const unhideButton = document.createElement('button');
-  // unhideButton.innerText = 'Unhide All';
-  // unhideButton.className = 'btn btn-primary';
-  // unhideButton.addEventListener('click', () => showAllFeatures());
-  // container.appendChild(unhideButton);
+  const unhideButton = document.createElement('button');
+  unhideButton.innerText = 'Recenter';
+  unhideButton.className = 'btn btn-primary';
+  unhideButton.addEventListener('click', () => recenterMap());
+  container.appendChild(unhideButton);
 };
 
 const filterByLabel = (label) => {
