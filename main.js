@@ -166,11 +166,11 @@ const updateButtons = () => {
     button.addEventListener('click', () => filterByLabel(label));
     container.appendChild(button);
   });
-  const unhideButton = document.createElement('button');
-  unhideButton.innerText = 'Recenter';
-  unhideButton.className = 'btn btn-primary';
-  unhideButton.addEventListener('click', () => recenterMap());
-  container.appendChild(unhideButton);
+  const recenterButton = document.createElement('button');
+  recenterButton.innerText = 'Recenter';
+  recenterButton.className = 'btn btn-primary';
+  recenterButton.addEventListener('click', () => recenterMap());
+  container.appendChild(recenterButton);
 };
 
 const filterByLabel = (label) => {
@@ -178,32 +178,59 @@ const filterByLabel = (label) => {
   container.innerHTML = '';
 
   const listText = document.createElement('p');
-  listText.innerText = `List of places for: ${label}`;;
+  listText.innerText = `List of places for: ${label}`;
   container.appendChild(listText);
 
-  const list = document.createElement('ul');
-  places.filter(place => place.label === label).forEach(place => {
+  const list = document.createElement('ol');
+  const filteredPlaces = places.filter(place => place.label === label).sort((a, b) => a.time - b.time);
+  filteredPlaces.forEach((place, index) => {
     const listItem = document.createElement('li');
-    const formattedTime = `${place.time.day}/${place.time.month}/${place.time.year} ${place.time.hours}:${place.time.minutes}`;
-    listItem.innerText = `Coordinates: ${place.coords}, Time: ${formattedTime}`;
+    const formattedTime = `${place.time.day}/${place.time.month}/${place.time.year} ${place.time.hours}:${place.time.minutes}:${place.time.seconds}`;
+    listItem.innerHTML = `Coordinates: ${place.coords}<br>Time: ${formattedTime}`;
     list.appendChild(listItem);
+
+    // Update the label on the map to the index
+    const feature = vectorSource.getFeatures().find(f => f.get('label') === label && f.getGeometry().getCoordinates().toString() === place.coords.toString());
+    if (feature) {
+      feature.set('originalLabel', feature.getStyle().getText().getText()); // Store original label
+      feature.setStyle(
+        new Style({
+          image: new CircleStyle({
+            radius: 9,
+            fill: new Fill({ color: getColorForLabel(place.label) }),
+          }),
+          text: new Text({
+            text: (index + 1).toString(),
+            font: 'bold 14px Arial',
+            fill: new Fill({ color: 'black' }),
+            offsetY: 0,
+          }),
+        })
+      );
+    }
   });
   container.appendChild(list);
-
+  // button for unhiding
   const unhideButton = document.createElement('button');
   unhideButton.innerText = 'Unhide All';
-  unhideButton.className = 'btn btn-primary';
+  unhideButton.className = 'btn btn-warning';
   unhideButton.addEventListener('click', () => {
     showAllFeatures();
     updateButtons();
   });
   container.appendChild(unhideButton);
-
+  // button for recentering
+  const recenterButton = document.createElement('button');
+  recenterButton.innerText = 'Recenter';
+  recenterButton.className = 'btn btn-primary';
+  recenterButton.addEventListener('click', () => recenterMap());
+  container.appendChild(recenterButton);
+  // toggling the visibility states
   vectorSource.getFeatures().forEach(feature => {
     if (feature.get('label') === label) {
       feature.setStyle(feature.getStyle()); // Keep visible
     } else {
-      if (feature.get('visibility') == 'visible'){
+      if (feature.get('visibility') == 'visible') {
         feature.set('visibility', 'hidden');
         feature.set('originalStyle', feature.getStyle()); // Store original style
         feature.setStyle(new Style({ visibility: 'hidden' })); // Hide feature
@@ -219,6 +246,24 @@ const showAllFeatures = () => {
       feature.set('visibility', 'visible')
       feature.setStyle(originalStyle); // Restore the saved style
       feature.unset('originalStyle'); // Clear the stored reference
+    }
+    const originalLabel = feature.get('originalLabel');
+    if (originalLabel) {
+      feature.setStyle(
+        new Style({
+          image: new CircleStyle({
+            radius: 9,
+            fill: new Fill({ color: getColorForLabel(feature.get('label')) }),
+          }),
+          text: new Text({
+            text: originalLabel,
+            font: 'bold 14px Arial',
+            fill: new Fill({ color: 'black' }),
+            offsetY: -15,
+          }),
+        })
+      );
+      feature.unset('originalLabel'); // Clear the stored label
     }
   });
 };
