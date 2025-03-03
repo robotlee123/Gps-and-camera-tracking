@@ -158,17 +158,41 @@ const updateButtons = () => {
     button.addEventListener('click', () => filterByLabel(label));
     container.appendChild(button);
   });
-  const unhideButton = document.createElement('button');
-  unhideButton.innerText = 'Unhide All';
-  unhideButton.className = 'btn btn-primary';
-  unhideButton.addEventListener('click', () => showAllFeatures());
-  container.appendChild(unhideButton);
+  // const unhideButton = document.createElement('button');
+  // unhideButton.innerText = 'Unhide All';
+  // unhideButton.className = 'btn btn-primary';
+  // unhideButton.addEventListener('click', () => showAllFeatures());
+  // container.appendChild(unhideButton);
 };
 
 const filterByLabel = (label) => {
+  const container = document.getElementById('buttons-container');
+  container.innerHTML = '';
+
+  const listText = document.createElement('p');
+  listText.innerText = `List of places for: ${label}`;;
+  container.appendChild(listText);
+
+  const list = document.createElement('ul');
+  places.filter(place => place.label === label).forEach(place => {
+    const listItem = document.createElement('li');
+    const formattedTime = `${place.time.day}/${place.time.month}/${place.time.year} ${place.time.hours}:${place.time.minutes}`;
+    listItem.innerText = `Coordinates: ${place.coords}, Time: ${formattedTime}`;
+    list.appendChild(listItem);
+  });
+  container.appendChild(list);
+
+  const unhideButton = document.createElement('button');
+  unhideButton.innerText = 'Unhide All';
+  unhideButton.className = 'btn btn-primary';
+  unhideButton.addEventListener('click', () => {
+    showAllFeatures();
+    updateButtons();
+  });
+  container.appendChild(unhideButton);
+
   vectorSource.getFeatures().forEach(feature => {
     if (feature.get('label') === label) {
-      console.log(feature.get('visibility'))
       feature.setStyle(feature.getStyle()); // Keep visible
     } else {
       if (feature.get('visibility') == 'visible'){
