@@ -8,6 +8,7 @@ import {initializeApp} from 'firebase/app';
 import { getDatabase, ref, onValue } from 'firebase/database';
 import {extend as olExtend, boundingExtent} from 'ol/extent';
 import Icon from 'ol/style/Icon';
+
 useGeographic();
 
 const firebaseConfig = {
@@ -23,7 +24,7 @@ const firebaseConfig = {
 var places = [];
 const app = initializeApp(firebaseConfig);
 const database = getDatabase(app);
-
+// generates random color for each label
 const getColorForLabel = (label) => {
   let hash = 0;
   for (let i = 0; i < label.length; i++) {
@@ -54,7 +55,7 @@ const createFeature = (place) => {
   feature.set('visibility', 'visible') //visibility status
   return feature;
 };
-
+// places the line and arrows
 const createArrowLine = (start, end, label) => {
   const line = new LineString([start, end]);
   const lineFeature = new Feature({ geometry: line });
@@ -96,7 +97,7 @@ const createArrowLine = (start, end, label) => {
   );
   return [lineFeature, arrowFeature];
 };
-
+// initialize the map
 let vectorSource = new VectorSource();
 const map = new Map({
   layers: [
@@ -106,7 +107,7 @@ const map = new Map({
   target: 'map',
   view: new View({ center: [106.664, -6.247], zoom: 15 }),
 });
-
+// creates the points
 const updateMapFeatures = () => {
   const vectorLayer = map.getLayers().getArray().find(layer => layer instanceof VectorLayer);
   const source = vectorLayer.getSource();
@@ -138,7 +139,7 @@ const updateMapFeatures = () => {
   const extent = boundingExtent(places.map(p => p.coords));
   map.getView().fit(extent, { padding: [50, 50, 50, 50] });
 };
-
+// function to recenter the map
 const recenterMap = () => {
   if (!places || places.length === 0) {
     map.getView().setCenter([106.664, -6.247]);
@@ -148,8 +149,9 @@ const recenterMap = () => {
 
   const extent = boundingExtent(places.map(p => p.coords));
   map.getView().fit(extent, { padding: [50, 50, 50, 50] });
+  
 };
-
+// updates the button-container in the sidebar
 const updateButtons = () => {
   const container = document.getElementById('buttons-container');
   container.innerHTML = '';
@@ -172,7 +174,7 @@ const updateButtons = () => {
   recenterButton.addEventListener('click', () => recenterMap());
   container.appendChild(recenterButton);
 };
-
+// function for the filter button
 const filterByLabel = (label) => {
   const container = document.getElementById('buttons-container');
   container.innerHTML = '';
@@ -187,6 +189,35 @@ const filterByLabel = (label) => {
     const listItem = document.createElement('li');
     const formattedTime = `${place.time.day}/${place.time.month}/${place.time.year} ${place.time.hours}:${place.time.minutes}:${place.time.seconds}`;
     listItem.innerHTML = `Coordinates: ${place.coords}<br>Time: ${formattedTime}`;
+    listItem.addEventListener('click', () => {
+      map.getView().animate({
+        center: place.coords,
+        zoom: 17,
+        duration: 500
+      });
+
+      // Highlight the corresponding point with a circle
+      const highlightFeature = new Feature({
+        geometry: new Point(place.coords),
+      });
+      highlightFeature.setStyle(
+        new Style({
+          image: new CircleStyle({
+            radius: 15,
+            fill: new Fill({ color: 'rgba(255, 0, 0, 0.24)' }),
+            stroke: new Stroke({
+              color: 'red',
+              width: 2,
+            }),
+          }),
+        })
+      );
+      vectorSource.addFeature(highlightFeature);
+      // Remove the highlight after 2 seconds
+      setTimeout(() => {
+        vectorSource.removeFeature(highlightFeature);
+      }, 2000);
+    });
     list.appendChild(listItem);
 
     // Update the label on the map to the index
@@ -238,7 +269,7 @@ const filterByLabel = (label) => {
     }
   });
 };
-
+// function to unhide and restore labels
 const showAllFeatures = () => {
   vectorSource.getFeatures().forEach(feature => {
     const originalStyle = feature.get('originalStyle');
@@ -268,7 +299,7 @@ const showAllFeatures = () => {
   });
 };
 
-
+// function that monitors firebase for data changes
 const detectionRef = ref(database);
 onValue(detectionRef, (snapshot) => {
   if (snapshot.exists()) {
