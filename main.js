@@ -99,9 +99,11 @@ const createArrowLine = (start, end, label) => {
 };
 // initialize the map
 let vectorSource = new VectorSource();
+let highlightSource = new VectorSource();
 const map = new Map({
   layers: [
     new TileLayer({ source: new OSM() }),
+    new VectorLayer({ source: highlightSource }), // Highlight layer below the main layer
     new VectorLayer({ source: vectorSource }),
   ],
   target: 'map',
@@ -109,7 +111,7 @@ const map = new Map({
 });
 // creates the points
 const updateMapFeatures = () => {
-  const vectorLayer = map.getLayers().getArray().find(layer => layer instanceof VectorLayer);
+  const vectorLayer = map.getLayers().getArray().find(layer => layer instanceof VectorLayer && layer.getSource() === vectorSource);
   const source = vectorLayer.getSource();
 
   if (!places || places.length === 0) {
@@ -203,20 +205,20 @@ const filterByLabel = (label) => {
       highlightFeature.setStyle(
         new Style({
           image: new CircleStyle({
-            radius: 15,
-            fill: new Fill({ color: 'rgba(255, 0, 0, 0.24)' }),
+            radius: 20,
+            fill: new Fill({ color: 'rgba(255, 0, 0, 0.1)' }),
             stroke: new Stroke({
               color: 'red',
-              width: 2,
+              width: 3,
             }),
           }),
         })
       );
-      vectorSource.addFeature(highlightFeature);
-      // Remove the highlight after 2 seconds
+      highlightSource.addFeature(highlightFeature);
+      // Remove the highlight after 3 seconds
       setTimeout(() => {
-        vectorSource.removeFeature(highlightFeature);
-      }, 2000);
+        highlightSource.removeFeature(highlightFeature);
+      }, 2500);
     });
     list.appendChild(listItem);
 
